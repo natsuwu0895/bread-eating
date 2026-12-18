@@ -386,4 +386,773 @@ label { font-size: 14px; font-weight: 600; }
   text-align: center;
   font-size: 13px;
   color: var(--muted);
-  line-height
+  line-height: 1.7;
+  margin-top: 14px;
+}
+
+#toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #68442e;
+  color: #fff;
+  padding: 11px 18px;
+  border-radius: 12px;
+  font-size: 14px;
+  z-index: 99;
+  display: none;
+  max-width: 90%;
+  text-align: center;
+}
+
+@media(max-width: 520px) {
+  .panel { padding: 18px; }
+  .avatar-grid { grid-template-columns: repeat(4, 1fr); }
+  .room-code { font-size: 36px; }
+  .actions { flex-direction: column; }
+  .eat-button { min-height: 240px; }
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<header>
+  <img id="headerLogo" class="logo-img" alt="麵包大胃王">
+  <h1>麵包大胃王</h1>
+  <div class="subtitle">15 秒內咬 3 口吃掉 1 個麵包，主畫面頭頂即時顯示個數</div>
+</header>
+
+<!-- 首頁 -->
+<section id="home">
+  <div class="panel">
+    <h2>選擇遊戲模式</h2>
+    <div class="mode-buttons">
+      <button class="mode-card" onclick="showHostSetup()">
+        <span class="emoji">🍽️</span>
+        主畫面<br>
+        <small>建立餐桌</small>
+      </button>
+      <button class="mode-card" onclick="showJoinSetup()">
+        <span class="emoji">🍞</span>
+        玩家端<br>
+        <small>加入遊戲</small>
+      </button>
+    </div>
+  </div>
+  <div class="notice">輸入 4 位數字房號即可加入，比賽中不顯示即時排名。</div>
+</section>
+
+<!-- 主畫面設定 -->
+<section id="hostSetup" class="hidden">
+  <div class="panel">
+    <h2>🍽️ 建立比賽房間</h2>
+    <p class="hint">建立房間後，將 4 位數字房號分享給同事。</p>
+    <button class="btn full" id="createRoomBtn" onclick="createRoom()">建立房間</button>
+    <p id="hostSetupMessage" class="hint"></p>
+    <button class="btn secondary full" onclick="goHome()">返回</button>
+  </div>
+</section>
+
+<!-- 玩家加入 -->
+<section id="joinSetup" class="hidden">
+  <div class="panel">
+    <h2>🍞 加入比賽</h2>
+
+    <label>四位數房間代碼</label>
+    <input id="roomInput" type="text" inputmode="numeric" maxlength="4" placeholder="例如：4829">
+
+    <label>你的暱稱</label>
+    <input id="nicknameInput" type="text" maxlength="12" placeholder="輸入暱稱">
+
+    <label>選擇你的角色</label>
+    <div id="avatarGrid" class="avatar-grid"></div>
+
+    <button class="btn full" id="joinBtn" onclick="joinRoom()">加入比賽</button>
+    <p id="joinMessage" class="hint"></p>
+    <button class="btn secondary full" onclick="goHome()">返回</button>
+  </div>
+</section>
+
+<!-- 主畫面比賽 -->
+<section id="hostGame" class="hidden">
+  <div class="panel">
+    <h2>🍽️ 比賽房間</h2>
+    <div class="hint">請玩家輸入以下房間代碼加入</div>
+    <div class="room-code" id="roomCodeDisplay">----</div>
+    <div style="text-align:center">
+      <span class="status" id="hostStatus">等待玩家加入</span>
+    </div>
+    <div class="hint" style="margin-top:12px">
+      <span id="playerCount">0</span> 位玩家已加入
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>⏳ 剩餘時間</h2>
+    <div class="timer" id="hostTimer">15.0s</div>
+  </div>
+
+  <div class="panel">
+    <h2>🍞 選手餐桌</h2>
+    <div id="hostStage" class="stage">
+      <div class="hint">等待玩家加入...</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>🎮 比賽控制</h2>
+    <div class="duration-row">
+      <label for="durationInput">比賽時間（秒）：</label>
+      <input id="durationInput" type="number" min="5" max="120" value="15">
+    </div>
+    <div class="actions">
+      <button class="btn green" id="startBtn" onclick="startRace()">開始比賽</button>
+      <button class="btn danger" id="settleBtn" onclick="settleRace()" disabled>提前結算</button>
+      <button class="btn secondary" onclick="resetRace()">重置賽場</button>
+    </div>
+  </div>
+
+  <div class="panel hidden" id="hostResults">
+    <h2>🏆 最終吃麵包結算</h2>
+    <div id="resultList"></div>
+  </div>
+
+  <div class="notice">主持人請保持此頁面開啟，以維持比賽連線。</div>
+</section>
+
+<!-- 玩家純控制器 -->
+<section id="playerGame" class="hidden">
+  <div class="panel controller-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+      <span class="status" id="playerStatus">等待比賽開始</span>
+      <div class="timer" id="playerTimer" style="margin:0;font-size:26px;">15.0s</div>
+    </div>
+
+    <div class="controller-who">
+      <span id="myAvatar"></span>
+      <span id="myNickname"></span>
+    </div>
+
+    <button class="eat-button" id="eatBtn" onclick="eatBread()" disabled>
+      😋 咬一口！
+    </button>
+
+    <div class="notice">
+      請抬頭看主畫面！手機連點按鈕即可；電腦可用空白鍵、→ 或 D 鍵。
+    </div>
+  </div>
+
+  <div class="panel hidden" id="playerFinishPanel" style="text-align:center;">
+    <h2>🎉 時間到！</h2>
+    <div class="timer" id="myFinalCount">0 個麵包</div>
+    <p class="hint">最終排名請看主畫面。</p>
+  </div>
+
+  <div class="notice" id="playerConnectionNotice">已連線至比賽房間（控制器模式）。</div>
+</section>
+
+</div>
+
+<div id="toast"></div>
+
+<script>
+const BITES_PER_BREAD = 3;
+const MIN_INTERVAL = 90;
+const DEFAULT_DURATION_SEC = 15;
+const BREAD_TYPES = ["🍞", "🥐", "🥖", "🥯", "🥨", "🧇", "🥞", "🧁", "🍩", "🍪"];
+
+// 若改用外部圖檔，可將下方改為 "./bread-king.png"
+const BREAD_KING_IMG = "bread-king.png";
+
+const AVATARS = [
+  { id: "king", name: "大胃王", img: BREAD_KING_IMG },
+  { id: "croissant", name: "可頌", emoji: "🥐" },
+  { id: "baguette", name: "法棍", emoji: "🥖" },
+  { id: "toast", name: "吐司", emoji: "🍞" },
+  { id: "bagel", name: "貝果", emoji: "🥯" },
+  { id: "pretzel", name: "蝴蝶餅", emoji: "🥨" },
+  { id: "waffle", name: "鬆餅", emoji: "🧇" },
+  { id: "pancake", name: "煎餅", emoji: "🥞" },
+  { id: "cupcake", name: "杯子蛋糕", emoji: "🧁" },
+  { id: "donut", name: "甜甜圈", emoji: "🍩" }
+];
+
+document.getElementById("headerLogo").src = BREAD_KING_IMG;
+
+let selectedAvatarId = AVATARS[0].id;
+let hostPeer = null;
+let playerPeer = null;
+let playerConnection = null;
+
+let connections = {};
+let players = {};
+
+let roomCode = "";
+let raceStatus = "lobby";
+let raceDurationMs = DEFAULT_DURATION_SEC * 1000;
+let raceStartTime = null;
+let timerInterval = null;
+
+let lastHostEat = {};
+let lastPlayerEat = 0;
+
+let myPlayerId = null;
+let myNicknameValue = "";
+let myAvatarId = AVATARS[0].id;
+let myClientStatus = "lobby";
+
+function getAvatarById(id) {
+  return AVATARS.find(a => a.id === id) || AVATARS[0];
+}
+
+function renderAvatarHtml(avatarId, altText = "角色") {
+  const item = getAvatarById(avatarId);
+  if (item.img) {
+    return `<img src="${escapeHtml(item.img)}" alt="${escapeHtml(altText)}" onerror="this.replaceWith(document.createTextNode('🍞'))">`;
+  }
+  return item.emoji || "🍞";
+}
+
+function randomBread() {
+  return BREAD_TYPES[Math.floor(Math.random() * BREAD_TYPES.length)];
+}
+
+function showToast(message) {
+  const el = document.getElementById("toast");
+  el.textContent = message;
+  el.style.display = "block";
+  clearTimeout(showToast.timeout);
+  showToast.timeout = setTimeout(() => { el.style.display = "none"; }, 2600);
+}
+
+function showSection(id) {
+  ["home", "hostSetup", "joinSetup", "hostGame", "playerGame"].forEach(name => {
+    document.getElementById(name).classList.add("hidden");
+  });
+  document.getElementById(id).classList.remove("hidden");
+}
+
+function goHome() { showSection("home"); }
+function showHostSetup() { showSection("hostSetup"); }
+
+function showJoinSetup() {
+  showSection("joinSetup");
+  renderAvatarChoices();
+}
+
+function renderAvatarChoices() {
+  const grid = document.getElementById("avatarGrid");
+  grid.innerHTML = "";
+  AVATARS.forEach(item => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "avatar-option" + (selectedAvatarId === item.id ? " selected" : "");
+    button.innerHTML = renderAvatarHtml(item.id, item.name) + "<small>" + item.name + "</small>";
+    button.onclick = () => {
+      selectedAvatarId = item.id;
+      renderAvatarChoices();
+    };
+    grid.appendChild(button);
+  });
+}
+
+function sendData(connection, data) {
+  if (connection && connection.open) {
+    try { connection.send(data); } catch (e) { console.error("傳送失敗", e); }
+  }
+}
+
+function getRemainingMs() {
+  if (raceStatus !== "running" || !raceStartTime) {
+    return raceStatus === "settled" ? 0 : raceDurationMs;
+  }
+  return Math.max(0, raceDurationMs - (Date.now() - raceStartTime));
+}
+
+function formatSeconds(ms) {
+  return (Math.max(0, ms) / 1000).toFixed(1) + "s";
+}
+
+function broadcastState(popId = null, chompId = null) {
+  const remainingMs = getRemainingMs();
+  const state = {
+    type: "state",
+    status: raceStatus,
+    remainingMs,
+    players: Object.values(players).map(p => ({
+      id: p.id,
+      nickname: p.nickname,
+      avatarId: p.avatarId,
+      eaten: p.eaten,
+      lastEatAt: p.lastEatAt
+    }))
+  };
+
+  Object.values(connections).forEach(conn => sendData(conn, state));
+  renderHost(popId, chompId);
+}
+
+function createRoom() {
+  const button = document.getElementById("createRoomBtn");
+  const message = document.getElementById("hostSetupMessage");
+
+  if (!window.Peer) {
+    message.textContent = "PeerJS 載入失敗，請重新整理頁面。";
+    return;
+  }
+
+  button.disabled = true;
+  message.textContent = "正在建立房間...";
+  let attempts = 0;
+
+  function tryCreate() {
+    if (hostPeer) { hostPeer.destroy(); hostPeer = null; }
+    attempts++;
+    if (attempts > 20) {
+      button.disabled = false;
+      message.textContent = "房間建立失敗，請稍後再試。";
+      return;
+    }
+
+    const code = String(Math.floor(1000 + Math.random() * 9000));
+    const peer = new Peer(code, {
+      debug: 1,
+      config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] }
+    });
+
+    let opened = false;
+
+    peer.on("open", id => {
+      opened = true;
+      hostPeer = peer;
+      roomCode = id;
+      connections = {};
+      players = {};
+      raceStatus = "lobby";
+      raceStartTime = null;
+      raceDurationMs = (Number(document.getElementById("durationInput").value) || DEFAULT_DURATION_SEC) * 1000;
+
+      document.getElementById("roomCodeDisplay").textContent = id;
+      document.getElementById("hostTimer").textContent = formatSeconds(raceDurationMs);
+      document.getElementById("playerTimer").textContent = formatSeconds(raceDurationMs);
+      button.disabled = false;
+      message.textContent = "";
+      showSection("hostGame");
+      renderHost();
+      showToast("房間建立成功！");
+    });
+
+    peer.on("connection", handleHostConnection);
+
+    peer.on("error", err => {
+      if (!opened && err.type === "unavailable-id") {
+        peer.destroy();
+        setTimeout(tryCreate, 150);
+        return;
+      }
+      if (!opened) {
+        button.disabled = false;
+        message.textContent = "無法建立房間：" + err.type;
+      } else {
+        showToast("連線服務發生問題，請確認網路。");
+      }
+    });
+  }
+
+  tryCreate();
+}
+
+function handleHostConnection(conn) {
+  conn.on("open", () => { connections[conn.peer] = conn; });
+
+  conn.on("data", data => {
+    if (!data || typeof data !== "object") return;
+
+    if (data.type === "join") {
+      if (raceStatus !== "lobby") {
+        sendData(conn, { type: "reject", message: "比賽已開始，暫時無法加入。" });
+        return;
+      }
+      if (players[conn.peer]) return;
+
+      const nickname = String(data.nickname || "麵包玩家").trim().slice(0, 12) || "麵包玩家";
+      const avatarId = AVATARS.some(a => a.id === data.avatarId) ? data.avatarId : AVATARS[0].id;
+
+      players[conn.peer] = {
+        id: conn.peer,
+        nickname,
+        avatarId,
+        bites: 0,
+        eaten: 0,
+        bread: randomBread(),
+        lastEatAt: null
+      };
+      lastHostEat[conn.peer] = 0;
+
+      sendData(conn, { type: "accepted", id: conn.peer });
+      broadcastState();
+      showToast(nickname + " 加入比賽！");
+    }
+
+    if (data.type === "eat") {
+      if (raceStatus !== "running") return;
+      const player = players[conn.peer];
+      if (!player) return;
+
+      const now = Date.now();
+      if (now - raceStartTime >= raceDurationMs) {
+        settleRace();
+        return;
+      }
+
+      const last = lastHostEat[conn.peer] || 0;
+      if (now - last < MIN_INTERVAL) return;
+
+      lastHostEat[conn.peer] = now;
+      player.bites += 1;
+      let popId = null;
+
+      if (player.bites >= BITES_PER_BREAD) {
+        player.bites = 0;
+        player.eaten += 1;
+        player.bread = randomBread();
+        player.lastEatAt = now - raceStartTime;
+        popId = player.id;
+      }
+
+      broadcastState(popId, player.id);
+    }
+  });
+
+  conn.on("close", () => {
+    delete connections[conn.peer];
+    if (raceStatus === "lobby") {
+      delete players[conn.peer];
+      broadcastState();
+    }
+  });
+}
+
+function renderHost(popId = null, chompId = null) {
+  const stage = document.getElementById("hostStage");
+  const playerList = Object.values(players);
+
+  document.getElementById("playerCount").textContent = playerList.length;
+
+  const status = document.getElementById("hostStatus");
+  status.className = "status";
+  if (raceStatus === "lobby") {
+    status.textContent = "等待玩家加入";
+  } else if (raceStatus === "running") {
+    status.textContent = "吃麵包進行中";
+    status.classList.add("running");
+  } else {
+    status.textContent = "比賽已結束";
+    status.classList.add("finished");
+  }
+
+  document.getElementById("startBtn").disabled = raceStatus !== "lobby" || playerList.length === 0;
+  document.getElementById("settleBtn").disabled = raceStatus !== "running";
+  document.getElementById("durationInput").disabled = raceStatus === "running";
+
+  if (playerList.length === 0) {
+    stage.innerHTML = '<div class="hint">等待玩家加入...</div>';
+  } else {
+    stage.innerHTML = "";
+    playerList.forEach(p => {
+      const biteClass = p.bites === 1 ? "bite-1" : p.bites === 2 ? "bite-2" : "";
+      const popClass = popId === p.id ? "pop-in" : "";
+      const chompClass = chompId === p.id ? "chomp" : "";
+      const badgePopClass = popId === p.id ? " pop" : "";
+
+      let dotsHtml = "";
+      for (let i = 0; i < BITES_PER_BREAD; i++) {
+        dotsHtml += `<span class="dot ${i < p.bites ? "filled" : ""}"></span>`;
+      }
+
+      const slot = document.createElement("div");
+      slot.className = "player-slot";
+      slot.innerHTML = `
+        <div class="head-counter${badgePopClass}">🍞 ${p.eaten} 個</div>
+        <div class="p-name">${escapeHtml(p.nickname)}</div>
+        <div class="p-avatar ${chompClass}">${renderAvatarHtml(p.avatarId, p.nickname)}</div>
+        <div class="plate">
+          <div class="bread ${biteClass} ${popClass}">${p.bread}</div>
+          <div class="bite-dots">${dotsHtml}</div>
+        </div>
+        <div class="p-state">${raceStatus === "lobby" ? "準備中" : raceStatus === "running" ? "吃麵包中" : "已結束"}</div>
+      `;
+      stage.appendChild(slot);
+    });
+  }
+
+  if (raceStatus === "settled") {
+    renderResults();
+  }
+}
+
+function startRace() {
+  if (raceStatus !== "lobby") return;
+  if (Object.keys(players).length === 0) {
+    showToast("請先等待玩家加入！");
+    return;
+  }
+
+  const sec = Math.max(5, Math.min(120, Number(document.getElementById("durationInput").value) || DEFAULT_DURATION_SEC));
+  document.getElementById("durationInput").value = sec;
+  raceDurationMs = sec * 1000;
+
+  Object.values(players).forEach(p => {
+    p.bites = 0;
+    p.eaten = 0;
+    p.bread = randomBread();
+    p.lastEatAt = null;
+  });
+
+  lastHostEat = {};
+  raceStartTime = Date.now();
+  raceStatus = "running";
+
+  document.getElementById("hostResults").classList.add("hidden");
+  broadcastState();
+
+  clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+    const remaining = getRemainingMs();
+    const timerEl = document.getElementById("hostTimer");
+    timerEl.textContent = formatSeconds(remaining);
+    timerEl.classList.toggle("urgent", remaining <= 5000 && remaining > 0);
+
+    broadcastState();
+
+    if (remaining <= 0) {
+      settleRace();
+    }
+  }, 100);
+
+  showToast("比賽開始！");
+}
+
+function settleRace() {
+  if (raceStatus !== "running") return;
+  raceStatus = "settled";
+  clearInterval(timerInterval);
+
+  const timerEl = document.getElementById("hostTimer");
+  timerEl.textContent = "0.0s";
+  timerEl.classList.remove("urgent");
+
+  broadcastState();
+  renderResults();
+  showToast("時間到，已結算！");
+}
+
+function resetRace() {
+  if (!hostPeer) return;
+  clearInterval(timerInterval);
+  raceStatus = "lobby";
+  raceStartTime = null;
+  lastHostEat = {};
+
+  const sec = Math.max(5, Math.min(120, Number(document.getElementById("durationInput").value) || DEFAULT_DURATION_SEC));
+  raceDurationMs = sec * 1000;
+
+  Object.values(players).forEach(p => {
+    p.bites = 0;
+    p.eaten = 0;
+    p.bread = randomBread();
+    p.lastEatAt = null;
+  });
+
+  document.getElementById("hostTimer").textContent = formatSeconds(raceDurationMs);
+  document.getElementById("hostTimer").classList.remove("urgent");
+  document.getElementById("hostResults").classList.add("hidden");
+
+  broadcastState();
+  showToast("賽場已重置！");
+}
+
+function renderResults() {
+  const panel = document.getElementById("hostResults");
+  const list = document.getElementById("resultList");
+  panel.classList.remove("hidden");
+  list.innerHTML = "";
+
+  const sorted = Object.values(players).sort((a, b) => {
+    if (b.eaten !== a.eaten) return b.eaten - a.eaten;
+    return (a.lastEatAt ?? Infinity) - (b.lastEatAt ?? Infinity);
+  });
+
+  sorted.forEach((player, idx) => {
+    const row = document.createElement("div");
+    row.className = "result-row";
+    row.innerHTML = `
+      <span class="result-rank">#${idx + 1}</span>
+      <span class="result-avatar">${renderAvatarHtml(player.avatarId, player.nickname)}</span>
+      <div class="result-detail"><strong>${escapeHtml(player.nickname)}</strong></div>
+      <span class="result-score">${player.eaten} 個麵包</span>
+    `;
+    list.appendChild(row);
+  });
+}
+
+function joinRoom() {
+  const code = document.getElementById("roomInput").value.trim();
+  const nickname = document.getElementById("nicknameInput").value.trim();
+  const message = document.getElementById("joinMessage");
+  const button = document.getElementById("joinBtn");
+
+  if (!/^\d{4}$/.test(code)) {
+    message.textContent = "請輸入四位純數字房間代碼。";
+    return;
+  }
+  if (!nickname) {
+    message.textContent = "請輸入你的暱稱。";
+    return;
+  }
+  if (!window.Peer) {
+    message.textContent = "PeerJS 載入失敗，請重新整理頁面。";
+    return;
+  }
+
+  button.disabled = true;
+  message.textContent = "正在連線...";
+  myNicknameValue = nickname.slice(0, 12);
+  myAvatarId = selectedAvatarId;
+
+  if (playerPeer) { playerPeer.destroy(); playerPeer = null; }
+
+  playerPeer = new Peer(undefined, {
+    debug: 1,
+    config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] }
+  });
+
+  playerPeer.on("open", () => {
+    playerConnection = playerPeer.connect(code, { reliable: true });
+
+    playerConnection.on("open", () => {
+      sendData(playerConnection, { type: "join", nickname: myNicknameValue, avatarId: myAvatarId });
+      message.textContent = "已連線，正在等待主畫面確認...";
+    });
+
+    playerConnection.on("data", handlePlayerData);
+
+    playerConnection.on("close", () => {
+      document.getElementById("playerStatus").textContent = "連線已中斷";
+      document.getElementById("eatBtn").disabled = true;
+      showToast("與主畫面的連線已中斷。");
+    });
+  });
+
+  playerPeer.on("error", err => {
+    message.textContent = err.type === "peer-unavailable"
+      ? "找不到房間，請確認房號是否正確。"
+      : "連線失敗：" + err.type;
+    button.disabled = false;
+  });
+}
+
+function handlePlayerData(data) {
+  if (!data || typeof data !== "object") return;
+
+  if (data.type === "reject") {
+    document.getElementById("joinMessage").textContent = data.message;
+    document.getElementById("joinBtn").disabled = false;
+    return;
+  }
+
+  if (data.type === "accepted") {
+    myPlayerId = data.id;
+    document.getElementById("myNickname").textContent = myNicknameValue;
+    document.getElementById("myAvatar").innerHTML = renderAvatarHtml(myAvatarId, myNicknameValue);
+    document.getElementById("joinBtn").disabled = false;
+    showSection("playerGame");
+    showToast("成功加入比賽！");
+    return;
+  }
+
+  if (data.type === "state") {
+    renderPlayer(data);
+  }
+}
+
+function renderPlayer(data) {
+  myClientStatus = data.status;
+  const player = data.players.find(p => p.id === myPlayerId);
+  if (!player) return;
+
+  const timerEl = document.getElementById("playerTimer");
+  timerEl.textContent = formatSeconds(data.remainingMs ?? 0);
+  timerEl.classList.toggle("urgent", data.status === "running" && (data.remainingMs ?? 0) <= 5000);
+
+  const status = document.getElementById("playerStatus");
+  const eatBtn = document.getElementById("eatBtn");
+  const finishPanel = document.getElementById("playerFinishPanel");
+
+  if (data.status === "running") {
+    status.textContent = "比賽進行中";
+    status.className = "status running";
+    eatBtn.disabled = false;
+    finishPanel.classList.add("hidden");
+  } else if (data.status === "settled") {
+    status.textContent = "比賽已結束";
+    status.className = "status finished";
+    eatBtn.disabled = true;
+    finishPanel.classList.remove("hidden");
+    document.getElementById("myFinalCount").textContent = player.eaten + " 個麵包";
+    document.getElementById("playerConnectionNotice").textContent = "比賽已結算，請看主畫面排行榜。";
+  } else {
+    status.textContent = "等待比賽開始";
+    status.className = "status";
+    eatBtn.disabled = true;
+    finishPanel.classList.add("hidden");
+  }
+}
+
+function eatBread() {
+  if (!playerConnection || !playerConnection.open) return;
+  if (myClientStatus !== "running") return;
+
+  const now = Date.now();
+  if (now - lastPlayerEat < MIN_INTERVAL) return;
+  lastPlayerEat = now;
+
+  sendData(playerConnection, { type: "eat" });
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+const heldKeys = new Set();
+const CONTROL_KEYS = [" ", "ArrowRight", "d", "D"];
+
+document.addEventListener("keydown", event => {
+  if (!document.getElementById("playerGame").classList.contains("hidden")) {
+    if (CONTROL_KEYS.includes(event.key)) {
+      event.preventDefault();
+      if (heldKeys.has(event.key) || event.repeat) return;
+      heldKeys.add(event.key);
+      eatBread();
+    }
+  }
+});
+
+document.addEventListener("keyup", event => { heldKeys.delete(event.key); });
+window.addEventListener("blur", () => { heldKeys.clear(); });
+
+window.addEventListener("beforeunload", () => {
+  clearInterval(timerInterval);
+  if (playerPeer) playerPeer.destroy();
+  if (hostPeer) hostPeer.destroy();
+});
+</script>
+</body>
+</html>
